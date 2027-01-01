@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         resumed=true;
+        web.evaluateJavascript("window.travelWeatherActive=true;window.dispatchEvent(new Event('travelweather-resume'))",null);
         if(nativeLocation!=null && nativeLocation.hasPermission() && web.hasWindowFocus()) nativeLocation.start();
     }
     @Override public void onWindowFocusChanged(boolean hasFocus){
@@ -109,6 +110,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onPause(){
         resumed=false;
+        web.evaluateJavascript("window.travelWeatherActive=false",null);
         super.onPause();
     }
     @Override protected void onStop(){

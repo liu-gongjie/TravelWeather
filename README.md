@@ -1,46 +1,45 @@
 # 旅人天气 · Travel Weather
 
-多城市天气管理：在一个页面查看多个城市的当前天气和未来五日预报，简洁、无广告，方便出行规划。目前仅支持 Android，仅有中文版本。
+在一屏比较多个城市的当前天气和五日预报，点开卡片查看未来 24 小时的温度变化。仅支持 Android，中文界面，无广告，无需注册。
 
-Multi-city weather at a glance, with current conditions and a five-day forecast. Clean, ad-free, and made for trip planning. Android only. Chinese version only.
+Compare five-day forecasts across cities and tap a card for the next 24 hours. Android only, with a Chinese interface.
 
-**当前发布版本：0.13**
+**[下载已发布的 APK](https://github.com/liu-gongjie/TravelWeather/releases/latest)** · [0.20 更新说明](docs/RELEASE-0.20.md) · [设计与开发](docs/DESIGN.md)
 
-**作者：Leo Gorge（liu-gongjie）**
+**[旅人天气 0.20](https://github.com/liu-gongjie/TravelWeather/releases/tag/v0.20)** · Android
 
-## 下载与文档
+## 查看和管理城市
 
-- [APK 下载](https://github.com/liu-gongjie/TravelWeather/releases/tag/v0.13)     下载链接：https://github.com/liu-gongjie/TravelWeather/releases/tag/v0.13
-- [0.1版 发布说明](docs/RELEASE-0.1.md)
-- [0.11 发布说明与测试范围](docs/RELEASE-0.11.md)
-- [0.12 发布说明](docs/RELEASE-0.12.md)
-- [0.13 发布说明](docs/RELEASE-0.13.md)
-- [设计开发文档](docs/DESIGN.md)：架构、功能、数据结构、流程、构建、测试与维护。
-- [城市索引来源](CITY-DATA.md)
-- [作者](AUTHORS.md)
-  
-## 开发入口
+- **五日预报**　每张卡片都从该城市当地的“今天”开始，依次显示五天的天气和最高、最低温。
+- **逐小时预报**　点卡片或右下角的 → 翻面，左右滑动查看曲线。曲线保留每小时的温度，每隔两小时标注一次。点 ← 返回。
+- **添加与排序**　用中文或拼音搜索，可手动添加 1 至 15 个城市。长按五日卡片上下拖动，点 × 删除。自动定位卡固定在首位，另计一张。
+- **主题与版本**　左上角切换浅色或深色，页底“关于/about”显示版本、作者和数据来源。
 
-页面使用原生 JavaScript、HTML、CSS；Android 外壳使用 Java WebView。没有 Kotlin、Vue 或 React 运行时依赖，0.12 增加用于高德备用逆地理编码的轻量 HTTPS 后端。
+## 天气何时更新
+
+打开应用、点右上角刷新或在页面顶部下拉松手，都会重新定位并更新所有城市的当前天气和五日预报。箭头停止旋转表示本轮刷新结束。
+
+应用在前台每 5 分钟检查一次，回到前台时也会检查。只要有城市超过 2 小时未更新，应用就会按已有坐标更新全部城市，同时更新已翻开的逐小时卡片。后台不启动自动刷新。
+
+页底“天气更新时间”显示最近一次成功获取城市天气的时间。部分城市更新失败时会有提示。
+
+## 数据与隐私
+
+[Open-Meteo](https://open-meteo.com/) 提供天气。当前天气是模型估算值，可能与附近气象站的实测值有差异。各地区的模型选择及缺报处理见[天气适配](docs/DESIGN.md#73-天气适配)。
+
+城市、主题、最近位置及天气缓存保存在本机。搜索优先查询[国内城市索引](CITY-DATA.md)，查不到时将搜索词发送至 Open-Meteo 地名搜索服务（GeoNames）。天气查询会向 Open-Meteo 发送坐标。地名优先由系统解析，失败且已配置备用服务时，坐标会经 HTTPS 代理发送给高德。拒绝定位仍可查看手动城市。
+
+## 开发与维护
+
+Android 外壳使用 Java WebView，界面使用 HTML、CSS 和原生 JavaScript。在项目根目录运行以下命令后，打开[本地预览](http://127.0.0.1:8765)。浏览器预览不包含 Android 原生定位与地址解析接口。
 
 ```sh
-# 在项目根目录预览（原生定位地址解析只在 Android 中可用）
-python3 -m http.server 8765 --directory web
-
-# 安装 Android SDK Build Tools 35.0.0、Platform android-34 与 JDK 后构建
-python3 build_android.py
+python3 -m http.server 8765 --bind 127.0.0.1 --directory web
 ```
 
-构建前必须显式提供签名密钥路径、别名及口令环境变量；未配置或密钥缺失时直接报错。具体构建参数、测试环境和签名限制见设计开发文档。0.13 沿用正式发布签名（versionCode 21）。原机构建可使用 `scripts/build_release.py` 从 macOS 钥匙串读取口令，签名密钥不会提交到仓库。
+- [构建与测试](docs/DESIGN.md#9-本地构建) · [备用地址解析服务](server/README.md) · [发布检查清单](docs/RELEASE-CHECKLIST.md)
+- 历史版本说明　[0.13](docs/RELEASE-0.13.md) · [0.12](docs/RELEASE-0.12.md) · [0.11](docs/RELEASE-0.11.md) · [0.1](docs/RELEASE-0.1.md)
 
-## 数据来源
+## 作者与许可
 
-天气：Open-Meteo。国内地名：和风天气公开城市列表的本地快照。补充地名搜索：Open-Meteo Geocoding（GeoNames）。尚未接入和风在线城市或天气 API。当前位置名称优先由系统 Geocoder 解析，失败时可使用高德备用服务；0.12 使用服务器代理，源码及 APK 不包含高德 Key，构建仅指定 `GEOCODER_PROXY_URL`，详见 [代理部署说明](server/README.md)。
-
-第三方数据和原有样式资产的来源见设计文档。
-
-## 许可证
-
-本项目采用 [MIT License](LICENSE)，版权归 Leo Gorge（liu-gongjie）所有。作者与主要贡献者见 [AUTHORS.md](AUTHORS.md)。
-
-第三方数据、服务及资产仍遵循各自的许可和使用条款，不因本项目采用 MIT 而改变。
+作者为 [Leo Gorge（liu-gongjie）](AUTHORS.md)。项目采用 [MIT License](LICENSE)。第三方数据、服务和资产遵循各自条款。

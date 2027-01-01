@@ -22,3 +22,4 @@ keystore.properties
 signing.local.json
 
 !dist/0.13/TravelWeather-0.13.apk
+!dist/0.20/TravelWeather-0.20.apk

@@ -14,7 +14,7 @@ const fs=require('node:fs/promises'), path=require('node:path');
   });
   await page.route('https://api.open-meteo.com/**',async r=>{
    calls++;if(hold)await new Promise(ok=>release=ok);
-   return r.fulfill({json:{current:{time:'2026-09-30T12:00',temperature_2m:24,weather_code:2},daily:{time:['2026-09-30'],weather_code:[2],temperature_2m_max:[27],temperature_2m_min:[18]}}});
+   return r.fulfill({json:{current:{time:'2026-09-30T12:00',temperature_2m:24,weather_code:2},daily:{time:['2026-09-30','2026-10-01','2026-10-02','2026-10-03','2026-10-04'],weather_code:Array(5).fill(2),temperature_2m_max:Array(5).fill(27),temperature_2m_min:Array(5).fill(18)}}});
   });
   const ready=()=>page.waitForFunction(()=>!document.querySelector('#refresh').disabled);
   await page.goto('https://appassets.androidplatform.net/');await ready();

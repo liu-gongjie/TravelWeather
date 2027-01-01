@@ -34,14 +34,101 @@ export async function searchCities(name, signal) {
   const match = c => (chinese ? c.name.replace(/[市县区]$/, '') : c.name.toLowerCase()) === base ? 1 : 0;
   const level = c => ({PPLC:5,PPLA:4,PPLA2:3,PPLA3:2,PPLA4:1,ADM1:4,ADM2:3,ADM3:2,ADM4:1}[c.feature_code] || 0);
   return [...unique.values()].sort((a,b)=>match(b)-match(a)||level(b)-level(a)||(b.population||0)-(a.population||0))
-    .slice(0,20).map(c => ({ id: String(c.id), name: c.name, lat: c.latitude, lon: c.longitude,
+    .slice(0,20).map(c => ({ id: String(c.id), name: c.name, countryCode: c.country_code, lat: c.latitude, lon: c.longitude,
       region: [...new Set([c.admin1,c.admin2,c.country].filter(Boolean))].join(' · ') }));
 }
+const cmaCountries = new Set('CN TW HK MO JP KR BN KH ID LA MY MM PH SG TH VN TL'.split(' '));
+const cmaNames = new Set('中国 中国大陆 中国台湾 台湾 台湾省 中国香港 香港 香港特别行政区 中国澳门 澳门 澳门特别行政区 日本 韩国 大韩民国 文莱 文莱达鲁萨兰国 柬埔寨 印度尼西亚 老挝 马来西亚 缅甸 菲律宾 新加坡 泰国 越南 东帝汶'.split(' '));
+const cmaZones = new Set('Shanghai Urumqi Taipei Hong_Kong Macau Tokyo Seoul Brunei Phnom_Penh Jakarta Makassar Jayapura Pontianak Vientiane Kuala_Lumpur Kuching Yangon Rangoon Manila Singapore Bangkok Ho_Chi_Minh Saigon Dili'.split(' ').map(z=>'Asia/'+z));
+
+export function usesCma(city) {
+  const key = city.regionKey?.split('/')[0];
+  const code = city.countryCode || key;
+  if (/^[a-z]{2}$/i.test(code)) return cmaCountries.has(code.toUpperCase());
+  if (key === 'amap' || city.id?.startsWith('qw:')) return true;
+  const country = city.country || city.region?.split(' · ').pop();
+  if (cmaNames.has(country)) return true;
+  return undefined; // Old city records or an unresolved GPS position.
+}
+
+const resolvedZones = new Map();
+async function forecast(city, query, valid) {
+  const key = city.lat+','+city.lon;
+  const choice = usesCma(city) ?? resolvedZones.get(key);
+  const request = async cma => {
+    if (cma) query.set('models','cma_grapes_global');
+    const data = await getJSON('https://api.open-meteo.com/v1/forecast?' + query);
+    if (choice === undefined && !cma && data.timezone) {
+      const inRegion=cmaZones.has(data.timezone);
+      resolvedZones.set(key,inRegion);
+      if(inRegion) return request(true);
+    }
+    if (!valid(data)) throw new Error('预报数据不完整，请稍后重试');
+    return data;
+  };
+  return request(choice === true);
+}
+
+export async function fetchHourly(city) {
+  const query = new URLSearchParams({latitude:city.lat, longitude:city.lon,
+    timezone:'auto', hourly:'temperature_2m,weather_code', forecast_hours:'24'});
+  const {hourly} = await forecast(city, query, ({hourly:h}) =>
+    h?.time?.length === 24 && h.time.every((t,i) =>
+      /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(t) &&
+      Number.isFinite(h.temperature_2m?.[i]) && Number.isFinite(h.weather_code?.[i])));
+  return hourly.time.map((time,i)=>({time,temp:hourly.temperature_2m[i],code:hourly.weather_code[i]}));
+}
+
 export async function fetchWeather(city) {
   const query = new URLSearchParams({ latitude: city.lat, longitude: city.lon, current: 'temperature_2m,weather_code', daily: 'weather_code,temperature_2m_max,temperature_2m_min,rain_sum,showers_sum', timezone: 'auto', forecast_days: '5' });
-  const data = await getJSON(`https://api.open-meteo.com/v1/forecast?${query}`);
-  if (!data.daily?.time?.length) throw new Error('暂无天气数据');
-  return { now: data.current, today: data.current?.time?.slice(0,10) || data.daily.time[0], days: data.daily.time.slice(0,5).map((date,i) => ({ date, code: data.daily.weather_code[i], rainMm: dailyRainTotal(data.daily.rain_sum?.[i], data.daily.showers_sum?.[i]), max: data.daily.temperature_2m_max[i], min: data.daily.temperature_2m_min[i] })), updated: Date.now() };
+  const data = await forecast(city, query, ({daily,current}) =>
+    daily?.time?.length && Number.isFinite(current?.temperature_2m) && Number.isFinite(current?.weather_code));
+  const today=data.current.time?.slice(0,10)||data.daily.time[0];
+  const days=visibleDays({today,days:readDays(data.daily)});
+  const gaps=days.filter(day=>day.missing);
+  if(query.get('models')==='cma_grapes_global' && gaps.length){
+    // One bounded daily request per city, even for non-adjacent gaps.
+    const backup=new URLSearchParams(query);
+    backup.delete('current');
+    backup.delete('forecast_days');
+    backup.set('models','ecmwf_ifs025');
+    backup.set('start_date',gaps[0].date);
+    backup.set('end_date',gaps[gaps.length-1].date);
+    const extra=await getJSON('https://api.open-meteo.com/v1/forecast?'+backup,undefined,5000)
+      .catch(()=>null); // Retain valid CMA days if the backup is unreachable.
+    if(Array.isArray(extra?.daily?.time)){
+      for(const day of readDays(extra.daily)){
+        if(day.missing) continue;
+        const index=days.findIndex(d=>d.missing && d.date===day.date);
+        if(index>=0) days[index]={...day,model:'ecmwf_ifs025'};
+      }
+    }
+  }
+  if(days.every(day=>day.missing)) throw new Error('暂无天气数据');
+  return {now:data.current,today,
+    timezone:data.timezone,days,updated:Date.now()};
+}
+
+function readDays(d){
+  return d.time.map((date,i)=>{
+    const code=d.weather_code?.[i], max=d.temperature_2m_max?.[i], min=d.temperature_2m_min?.[i];
+    if(![code,max,min].every(Number.isFinite)) return {date,missing:true};
+    return {date,code,max,min,rainMm:dailyRainTotal(d.rain_sum?.[i],d.showers_sum?.[i])};
+  });
+}
+
+// Use the destination's calendar even when the device is in another time zone.
+export function localDay(zone, now=Date.now()){
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+}
+
+export function visibleDays(data,now=Date.now()){
+  const today=data.timezone ? localDay(data.timezone,now) : data.today;
+  const start=Date.parse(today+'T00:00:00Z');
+  return Array.from({length:5},(_,i)=>{
+    const date=new Date(start+i*86400000).toISOString().slice(0,10);
+    return data.days.find(day=>day.date===date) || {date,missing:true};
+  });
 }
 export function condition(code) {
   if (code === 0) return ['晴','sun'];
@@ -73,7 +160,9 @@ export function icon(code, rainMm) {
   const rainLines = label.includes('暴雨') ? 4 : ['大雨','大冻雨','强阵雨'].includes(label) ? 3 : ['中雨','中阵雨'].includes(label) ? 2 : 1;
   const sun = '<circle cx="32" cy="30" r="12" fill="#FBBF24" stroke="#D97706" stroke-width="2.5"/><path d="M32 8v5m0 34v5M10 30h5m34 0h5M16 14l4 4m24 24 4 4m0-32-4 4M20 42l-4 4" stroke="#D97706" stroke-width="2.5"/>';
   const cloud = '<path d="M16 44a10 10 0 0 1-1-20 15 15 0 0 1 28-3 12 12 0 1 1 5 23Z" fill="#CBD5E0" stroke="#64748B" stroke-width="2.5"/>';
-  let content = type === 'sun' ? sun : type === 'partly' ? sun + cloud : cloud;
+  const partly = `<g transform="translate(-4 -2) scale(.88)">${sun}</g>
+    <g transform="translate(12 18) scale(.79)">${cloud}</g>`;
+  let content = type === 'sun' ? sun : type === 'partly' ? partly : cloud;
   // Keep the slanted drops centered under the cloud, with a fixed spacing.
   // A thunderstorm graded as a rainstorm uses the same four drops plus its lightning.
   if (type === 'rain' || (type === 'storm' && label.includes('暴雨'))) {

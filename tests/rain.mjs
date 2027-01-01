@@ -6,7 +6,7 @@ for(const value of [undefined,null,NaN,-1,0])assert.equal(dailyCondition(65,valu
 assert.equal(dailyCondition(95,50)[0],'暴雨');assert.equal(dailyCondition(95,50)[1],'storm');assert.equal(dailyCondition(95,20)[0],'雷雨');
 assert.equal(dailyCondition(71,60)[0],'雪');assert.equal(dailyCondition(66,60)[0],'小冻雨');
 assert.equal(dailyRainTotal(30,20),50);assert.equal(dailyRainTotal(null,20),null);assert.equal(dailyRainTotal(0,0),0);
-globalThis.fetch=async url=>{assert.match(url,/rain_sum/);assert.match(url,/showers_sum/);return {ok:true,json:async()=>({daily:{time:['2026-09-28'],weather_code:[61],temperature_2m_max:[20],temperature_2m_min:[10],rain_sum:[30],showers_sum:[20]}})}};
+globalThis.fetch=async url=>{assert.match(url,/rain_sum/);assert.match(url,/showers_sum/);return {ok:true,json:async()=>({current:{temperature_2m:18,weather_code:61},daily:{time:['2026-09-28'],weather_code:[61],temperature_2m_max:[20],temperature_2m_min:[10],rain_sum:[30],showers_sum:[20]}})}};
 assert.equal((await fetchWeather({lat:1,lon:2})).days[0].rainMm,50);
 console.log('PASS rain boundaries, missing data fallback, thunder/snow/freezing distinctions, provider totals');
 

@@ -11,7 +11,7 @@ export function createCardSorter(container, { onCommit, onFinish }) {
       document.body.classList.remove('sorting-cities');
       if (commit) onCommit([...container.querySelectorAll('[data-sortable]')].map(c => c.dataset.city));
     }
-    onFinish();
+    onFinish(g.active);
   }
   function update() {
     if (!gesture?.active) return;
@@ -31,7 +31,7 @@ export function createCardSorter(container, { onCommit, onFinish }) {
   function start(target,x,y,kind,id) {
     if (gesture) return;
     const card = target.closest('[data-sortable]');
-    if (!card || target.closest('button,a,input') || container.querySelectorAll('[data-sortable]').length < 2) return;
+    if (!card || target.closest('button,a,input,.hour-back') || container.querySelectorAll('[data-sortable]').length < 2) return;
     const g = gesture = {card,x,y,startX:x,startY:y,kind,id,active:false};
     g.timer = setTimeout(() => {
       if (gesture !== g || !card.isConnected) return;
